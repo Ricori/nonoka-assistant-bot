@@ -14,6 +14,7 @@ import {
 } from '@/service/ask';
 import { createMsgFromTweetId } from '@/service/twitter/message';
 import { sendSegmentedVoice, TTS_MAX_TOTAL_LENGTH } from '@/service/tts';
+import { sendWelcomeMessage } from '@/modules/welcome';
 import { collectEventImageUrls, getCleanText, getRefIdx, type IncomingMessageEvent } from '@/utils/message';
 
 const ASK_QUESTION_MAX = 2000;
@@ -224,6 +225,30 @@ export async function handleCommand(event: IncomingMessageEvent): Promise<boolea
       return true;
     }
     await handleAsk(event, cleanText);
+    return true;
+  }
+
+  if (/^\/welcome(?:\s+test)?$/i.test(cleanText)) {
+    if (!isGroup) {
+      await event.reply('请在群聊中使用 /welcome test');
+      return true;
+    }
+    if (!isGroupManager(event)) {
+      await event.reply('只有管理员可以测试欢迎语');
+      return true;
+    }
+    const template = config.welcome.groups[event.group_id]?.trim();
+    if (!template) {
+      await event.reply('当前群未配置入群欢迎语');
+      return true;
+    }
+    const res = await sendWelcomeMessage(event.group_id, template, {
+      memberOpenId: event.user_id,
+      msgId: event.message_id || event.id,
+    });
+    if (res.failed > 0) {
+      await event.reply('欢迎语测试发送失败（详见日志）');
+    }
     return true;
   }
 

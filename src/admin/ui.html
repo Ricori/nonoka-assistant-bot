@@ -135,9 +135,10 @@
   .switch input:checked + .slider:before { transform: translateX(18px); }
 
   .map-table { width: 100%; border-collapse: separate; border-spacing: 0 6px; }
-  .map-table td { padding: 0 4px; }
+  .map-table td { padding: 0 4px; vertical-align: top; }
   .map-table td:first-child { width: 32%; padding-left: 0; }
   .map-table td.op { width: 42px; padding-right: 0; }
+  .map-table textarea.mval { min-height: 54px; }
 
   .task-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 12px; }
   .task-item {
@@ -422,6 +423,22 @@
 
         <div class="card">
           <div class="card-head">
+            <h2>入群欢迎语（Welcome）</h2>
+            <label class="switch"><input type="checkbox" id="welcomeEnable"><span class="slider"></span></label>
+          </div>
+          <div class="form-row top">
+            <label>群欢迎语配置</label>
+            <div>
+              <table class="map-table" id="welcomeGroupTable"></table>
+              <button type="button" class="btn sm" id="welcomeGroupAdd">+ 添加群</button>
+              <div class="hint" style="margin-top:8px">左：group_openid，右：新成员入群时的固定欢迎语（默认按 Markdown 发送，不支持时自动降级纯文本；支持多行与 <code>{at}</code> 占位符）。WebSocket 模式下首次开启总开关需重启 bot 以订阅 <code>GROUP_MEMBER_EVENT</code>，且机器人需具备群成员变更事件权限。</div>
+              <div class="chip-list" id="welcomeQuickAdd" style="margin-top:8px"></div>
+            </div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-head">
             <h2>代码问答（/ask）</h2>
           </div>
           <div class="form-row">
@@ -607,9 +624,50 @@
     return out;
   }
 
+  function addMultilineKvRow(tableEl, key, value, keyPh, valPh) {
+    const tr = document.createElement('tr');
+    const tdKey = document.createElement('td');
+    const keyInput = document.createElement('input');
+    keyInput.type = 'text';
+    keyInput.className = 'mkey';
+    keyInput.value = key || '';
+    keyInput.placeholder = keyPh || '';
+    tdKey.appendChild(keyInput);
+
+    const tdVal = document.createElement('td');
+    const valInput = document.createElement('textarea');
+    valInput.className = 'mval';
+    valInput.rows = 2;
+    valInput.value = value || '';
+    valInput.placeholder = valPh || '';
+    tdVal.appendChild(valInput);
+
+    const tdOp = document.createElement('td');
+    tdOp.className = 'op';
+    const rmBtn = document.createElement('button');
+    rmBtn.type = 'button';
+    rmBtn.className = 'btn sm danger rm';
+    rmBtn.textContent = '✕';
+    rmBtn.onclick = () => tr.remove();
+    tdOp.appendChild(rmBtn);
+
+    tr.append(tdKey, tdVal, tdOp);
+    tableEl.appendChild(tr);
+  }
+
+  function buildMultilineKvTable(tableEl, map, keyPh, valPh) {
+    tableEl.innerHTML = '';
+    Object.entries(map || {}).forEach(([k, v]) => {
+      addMultilineKvRow(tableEl, k, typeof v === 'string' ? v : '', keyPh, valPh);
+    });
+  }
+
   document.getElementById('tweetAdd').onclick = () => addMapRow(document.getElementById('tweetTable'), '', '');
   document.getElementById('biliAdd').onclick = () => addMapRow(document.getElementById('biliTable'), '', '');
   document.getElementById('ytAdd').onclick = () => addMapRow(document.getElementById('ytTable'), '', '');
+  document.getElementById('welcomeGroupAdd').onclick = () => {
+    addMultilineKvRow(document.getElementById('welcomeGroupTable'), '', '', 'group_openid', '欢迎入群！支持 {at} 与多行文本');
+  };
   document.getElementById('askGroupAdd').onclick = () => {
     addKvRow(document.getElementById('askGroupTable'), '', '', 'group_openid', 'owner/repo');
   };
@@ -633,6 +691,14 @@
 
     document.getElementById('repeaterEnable').checked = !!cfg.repeater?.enable;
     document.getElementById('repeaterBlackList').value = (cfg.repeater?.blackList || []).join(', ');
+
+    document.getElementById('welcomeEnable').checked = !!cfg.welcome?.enable;
+    buildMultilineKvTable(
+      document.getElementById('welcomeGroupTable'),
+      cfg.welcome?.groups,
+      'group_openid',
+      '欢迎入群！支持 {at} 与多行文本',
+    );
 
     const askGithub = cfg.ask?.github || {};
     document.getElementById('askWebhookUrl').value = askGithub.webhookUrl || '';
@@ -673,6 +739,10 @@
       repeater: {
         enable: document.getElementById('repeaterEnable').checked,
         blackList: parseStrList(document.getElementById('repeaterBlackList').value),
+      },
+      welcome: {
+        enable: document.getElementById('welcomeEnable').checked,
+        groups: readKvTable(document.getElementById('welcomeGroupTable')),
       },
       ask: {
         github: {
@@ -745,8 +815,10 @@
 
     const groupEl = document.getElementById('seenGroupList');
     const quickEl = document.getElementById('hPicQuickAdd');
+    const welcomeQuickEl = document.getElementById('welcomeQuickAdd');
     groupEl.innerHTML = '';
     quickEl.innerHTML = '';
+    welcomeQuickEl.innerHTML = '';
     if (!seenGroupsCache.length) {
       groupEl.innerHTML = '<span class="hint">暂无记录，在群里发任意消息后会自动显示</span>';
       return;
@@ -778,6 +850,22 @@
         toast('已加入白名单输入框，别忘了点保存');
       };
       quickEl.appendChild(qBtn);
+
+      const wBtn = document.createElement('button');
+      wBtn.type = 'button';
+      wBtn.className = 'btn sm';
+      wBtn.textContent = '+ 配置欢迎语 ' + g.groupId.slice(0, 8) + '…';
+      wBtn.onclick = () => {
+        const table = document.getElementById('welcomeGroupTable');
+        const exists = [...table.querySelectorAll('.mkey')].some((el) => el.value.trim() === g.groupId);
+        if (exists) {
+          toast('该群已在欢迎语列表中');
+          return;
+        }
+        addMultilineKvRow(table, g.groupId, '', 'group_openid', '欢迎入群！支持 {at} 与多行文本');
+        toast('已添加群到欢迎语配置，请填写文案后保存');
+      };
+      welcomeQuickEl.appendChild(wBtn);
     });
   }
 
@@ -989,7 +1077,7 @@
   const MSG_TAGS = new Set([
     'Recv', 'Send', 'Audit', 'GroupFlow', 'PrivateFlow', 'Notice',
     'Command', 'Ask', 'HPic', 'ImageSearch', 'SearchImg', 'WhatAnime',
-    'LocalPic', 'Repeater', 'Translate', 'TTS', 'Inspect',
+    'LocalPic', 'Repeater', 'Welcome', 'Translate', 'TTS', 'Inspect',
   ]);
   const PUSH_TAGS = new Set([
     'Push', 'Audit', 'Scheduler', 'Material',

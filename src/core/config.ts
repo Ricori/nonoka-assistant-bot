@@ -57,8 +57,17 @@ export interface AssistantConfig {
     /** 复读机黑名单群 group_openid */
     blackList: string[];
   };
+  /** 新成员入群固定欢迎语 */
+  welcome: WelcomeConfig;
   /** 群内 /ask 代码问答 */
   ask: AskConfig;
+}
+
+export interface WelcomeConfig {
+  /** 是否启用入群欢迎语（WebSocket 模式下启动时按此开关订阅 GROUP_MEMBER_EVENT） */
+  enable: boolean;
+  /** 按群配置的固定欢迎语：group_openid → 欢迎文案（支持多行与 {at} 占位符） */
+  groups: Record<string, string>;
 }
 
 export interface AskGithubConfig {
@@ -185,6 +194,7 @@ function createDefaultConfig(): AssistantConfig {
     ytLivePush: { enable: false, config: {} },
     hPic: { enable: false, whiteGroupIds: [], enableR18: false },
     repeater: { enable: true, blackList: [] },
+    welcome: { enable: false, groups: {} },
     ask: {
       github: {
         webhookUrl: '',
@@ -243,6 +253,10 @@ function mergeWithDefault(raw: Partial<AssistantConfig>): AssistantConfig {
       ...(raw.repeater ?? {}),
       blackList: Array.isArray(raw.repeater?.blackList) ? raw.repeater.blackList.map(String) : def.repeater.blackList,
     },
+    welcome: {
+      enable: typeof raw.welcome?.enable === 'boolean' ? raw.welcome.enable : def.welcome.enable,
+      groups: normalizeGroupRepos(raw.welcome?.groups),
+    },
     ask: {
       github: {
         webhookUrl: typeof raw.ask?.github?.webhookUrl === 'string'
@@ -290,6 +304,12 @@ export function applyPanelConfig(patch: PanelEditableConfig) {
     puppeteerExecutablePath: disk.puppeteerExecutablePath,
     nonokaService: disk.nonokaService,
     apiKeys: disk.apiKeys,
+    welcome: patch.welcome
+      ? {
+        enable: typeof patch.welcome.enable === 'boolean' ? patch.welcome.enable : disk.welcome.enable,
+        groups: patch.welcome.groups !== undefined ? patch.welcome.groups : disk.welcome.groups,
+      }
+      : disk.welcome,
     ask: {
       github: {
         webhookUrl: typeof patch.ask?.github?.webhookUrl === 'string'

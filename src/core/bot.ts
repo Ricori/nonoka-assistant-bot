@@ -1,4 +1,4 @@
-import { Bot, ReceiverMode, type Quotable, type Sendable } from 'qq-official-bot';
+import { Bot, ReceiverMode, type Intent, type Quotable, type Sendable } from 'qq-official-bot';
 import { config } from './config';
 import { logDebug, logError, logInfo, logWarn } from './logger';
 import { sleep, summarizeSendable } from '@/utils/message';
@@ -12,6 +12,10 @@ if (!appid || !secret) {
 export const botMode = config.qqBot.mode === 'webhook' ? ReceiverMode.WEBHOOK : ReceiverMode.WEBSOCKET;
 const { logLevel } = config.qqBot;
 
+export const subscribedIntents: Intent[] = config.welcome.enable
+  ? ['GROUP_AND_C2C_EVENT', 'GROUP_MEMBER_EVENT']
+  : ['GROUP_AND_C2C_EVENT'];
+
 export const bot = botMode === ReceiverMode.WEBHOOK
   ? new Bot({
     appid,
@@ -19,7 +23,7 @@ export const bot = botMode === ReceiverMode.WEBHOOK
     removeAt: true,
     handleProcessErrors: false,
     logLevel,
-    intents: ['GROUP_AND_C2C_EVENT'],
+    intents: subscribedIntents,
     mode: ReceiverMode.WEBHOOK,
     port: config.qqBot.webhookPort,
     path: config.qqBot.webhookPath,
@@ -31,7 +35,7 @@ export const bot = botMode === ReceiverMode.WEBHOOK
     handleProcessErrors: false,
     logLevel,
     maxRetry: 10,
-    intents: ['GROUP_AND_C2C_EVENT'],
+    intents: subscribedIntents,
     mode: ReceiverMode.WEBSOCKET,
   });
 

@@ -4,7 +4,7 @@ import http from 'http';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import { segment } from 'qq-official-bot';
-import { botMode, runtimeState, sendGroupMessages } from '@/core/bot';
+import { botMode, runtimeState, sendGroupMessages, subscribedIntents } from '@/core/bot';
 import { config, applyPanelConfig, getRedactedConfig, type PanelEditableConfig } from '@/core/config';
 import { getRecentLogs, logError, logInfo, logWarn, subscribeLogs } from '@/core/logger';
 import scheduler from '@/core/scheduler';
@@ -51,6 +51,7 @@ function validatePatch(v: unknown): v is PanelEditableConfig {
     && isRecord(v.ytLivePush)
     && isRecord(v.hPic)
     && isRecord(v.repeater)
+    && (v.welcome === undefined || isRecord(v.welcome))
     && isRecord(v.ask)
     && isRecord(v.ask.github);
 }
@@ -184,6 +185,7 @@ export class AssistantAdmin {
       sendJson(res, 200, {
         ready: runtimeState.ready,
         mode: botMode,
+        intents: subscribedIntents,
         uptimeMs: Date.now() - runtimeState.startedAt,
         jobs: scheduler.listJobs(),
         seenGroups: storage.getSeenGroups(),

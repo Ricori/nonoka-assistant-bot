@@ -47,6 +47,10 @@
     "enable": true,
     "blackList": []
   },
+  "welcome": {
+    "enable": false,
+    "groups": {}
+  },
   "ask": {
     "github": {
       "webhookUrl": "",

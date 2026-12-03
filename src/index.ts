@@ -1,5 +1,5 @@
 import { GroupMessageEvent, PrivateMessageEvent } from 'qq-official-bot';
-import { bot, botMode, runtimeState } from '@/core/bot';
+import { bot, botMode, runtimeState, subscribedIntents } from '@/core/bot';
 import { syncGroupCommandPanel } from '@/core/commandPanel';
 import { logError, logInfo } from '@/core/logger';
 import scheduler from '@/core/scheduler';
@@ -10,6 +10,7 @@ import { handleImageSearch } from '@/modules/imageSearch';
 import { handleLocalPic } from '@/modules/localPic';
 import { handleHPic } from '@/modules/hPic';
 import { handleRepeater } from '@/modules/repeater';
+import { handleGroupMemberIncrease } from '@/modules/welcome';
 import BilibiliPushJob from '@/tasks/bilibili';
 import TwitterPushJob from '@/tasks/twitter';
 import YtLivePushJob from '@/tasks/youtube';
@@ -87,6 +88,10 @@ bot.on('notice.group', (event) => {
   }
 });
 
+bot.on('notice.group.member.increase', (event) => {
+  handleGroupMemberIncrease(event).catch((err) => logError('Welcome', err));
+});
+
 bot.on('message.audit.reject', (event) => {
   logError('Audit', '消息审核被拒绝:', event);
 });
@@ -102,7 +107,7 @@ async function main() {
   await bot.start();
   runtimeState.ready = true;
   await syncGroupCommandPanel();
-  logInfo('Main', `nonoka-assistant-bot 已启动 (mode=${botMode})`);
+  logInfo('Main', `nonoka-assistant-bot 已启动 (mode=${botMode}, intents=${subscribedIntents.join(',')})`);
 }
 
 main().catch((err) => {

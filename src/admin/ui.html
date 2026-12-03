@@ -203,6 +203,7 @@
     background: #0d1424; color: var(--muted); font-size: 12px; cursor: pointer;
   }
   .log-filter.active { background: rgba(99,102,241,0.2); border-color: var(--accent); color: #fff; }
+  .log-divider { width: 1px; height: 18px; background: var(--border-strong); margin: 0 2px; }
   .log-search { width: 220px !important; padding: 5px 10px !important; font-size: 12px !important; }
   .log-box {
     background: #070b14; border: 1px solid var(--border); border-radius: 10px;
@@ -493,7 +494,9 @@
             <button class="log-filter" data-lvl="warn">WARN</button>
             <button class="log-filter" data-lvl="error">ERROR</button>
             <button class="log-filter" data-lvl="debug">DEBUG</button>
-            <button class="log-filter" id="logMsgOnlyBtn" type="button" title="仅显示收到消息、发送回复、推送任务相关日志">仅消息/推送</button>
+            <span class="log-divider" aria-hidden="true"></span>
+            <button class="log-filter" data-scope="msg" type="button" title="仅显示收到消息、发送回复及指令/互动功能相关日志（再次点击取消）">仅消息</button>
+            <button class="log-filter" data-scope="push" type="button" title="仅显示主动推送、定时任务及数据源拉取相关日志（再次点击取消）">仅推送</button>
             <input type="text" class="log-search" id="logSearch" placeholder="按关键词/模块/group_openid筛选…">
             <span class="sp"></span>
             <button class="btn sm" id="logPauseBtn">暂停滚动</button>
@@ -983,13 +986,18 @@
   // -------- 实时日志（SSE） --------
   const logEntries = [];
   const MAX_DOM_LOGS = 800;
-  const MSG_PUSH_TAGS = new Set([
-    'Recv', 'Send', 'Push', 'Audit', 'GroupFlow', 'PrivateFlow', 'Process',
+  const MSG_TAGS = new Set([
+    'Recv', 'Send', 'Audit', 'GroupFlow', 'PrivateFlow', 'Notice',
+    'Command', 'Ask', 'HPic', 'ImageSearch', 'SearchImg', 'WhatAnime',
+    'LocalPic', 'Repeater', 'Translate', 'TTS', 'Inspect',
+  ]);
+  const PUSH_TAGS = new Set([
+    'Push', 'Audit', 'Scheduler', 'Material',
     'BiliTask', 'TwitterTask', 'YtLiveTask',
-    'Command', 'Ask', 'HPic', 'ImageSearch', 'LocalPic', 'Repeater', 'Notice',
+    'Bilibili', 'Twitter', 'YouTube',
   ]);
   let logLevelFilter = 'all';
-  let logMsgOnly = false;
+  let logScopeFilter = 'all';
   let logSearchText = '';
   let logPaused = false;
   const logBox = document.getElementById('logBox');
@@ -1000,7 +1008,8 @@
 
   function matchesLog(entry) {
     if (logLevelFilter !== 'all' && entry.level !== logLevelFilter) return false;
-    if (logMsgOnly && !MSG_PUSH_TAGS.has(entry.tag)) return false;
+    if (logScopeFilter === 'msg' && !MSG_TAGS.has(entry.tag)) return false;
+    if (logScopeFilter === 'push' && !PUSH_TAGS.has(entry.tag)) return false;
     if (logSearchText) {
       const q = logSearchText.toLowerCase();
       return (entry.tag + ' ' + entry.text).toLowerCase().includes(q);
@@ -1012,7 +1021,10 @@
     if (tag === 'Recv') return ' tag-recv';
     if (tag === 'Send') return ' tag-send';
     if (tag === 'Push') return ' tag-push';
-    if (tag === 'BiliTask' || tag === 'TwitterTask' || tag === 'YtLiveTask') return ' tag-task';
+    if (
+      tag === 'BiliTask' || tag === 'TwitterTask' || tag === 'YtLiveTask'
+      || tag === 'Bilibili' || tag === 'Twitter' || tag === 'YouTube'
+    ) return ' tag-task';
     return '';
   }
 
@@ -1063,11 +1075,16 @@
     };
   });
 
-  document.getElementById('logMsgOnlyBtn').onclick = (e) => {
-    logMsgOnly = !logMsgOnly;
-    e.currentTarget.classList.toggle('active', logMsgOnly);
-    rerenderLogs();
-  };
+  document.querySelectorAll('.log-filter[data-scope]').forEach((btn) => {
+    btn.onclick = () => {
+      const scope = btn.dataset.scope;
+      logScopeFilter = logScopeFilter === scope ? 'all' : scope;
+      document.querySelectorAll('.log-filter[data-scope]').forEach((b) => {
+        b.classList.toggle('active', b.dataset.scope === logScopeFilter);
+      });
+      rerenderLogs();
+    };
+  });
 
   document.getElementById('logSearch').oninput = (e) => {
     logSearchText = e.target.value.trim();

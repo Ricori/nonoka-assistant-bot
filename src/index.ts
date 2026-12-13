@@ -23,7 +23,7 @@ async function dispatchGroup(event: GroupMessageEvent) {
   const preview = formatIncomingPreview(event.raw_message, imgUrls);
   const userName = event.sender?.member_nickname || event.sender?.user_name || '';
 
-  storage.cacheMessage(event.msg_idx, cleanText, imgUrls);
+  storage.cacheMessage(event.msg_idx || event.message_id || event.id, cleanText, imgUrls);
   storage.recordIncomingMessage({
     scene: 'group',
     subType: event.sub_type,
@@ -51,7 +51,7 @@ async function dispatchPrivate(event: PrivateMessageEvent) {
   const preview = formatIncomingPreview(event.raw_message, imgUrls);
   const userName = event.sender?.member_nickname || event.sender?.user_name || '';
 
-  storage.cacheMessage(event.msg_idx, cleanText, imgUrls);
+  storage.cacheMessage(event.msg_idx || event.message_id || event.id, cleanText, imgUrls);
   storage.recordIncomingMessage({
     scene: 'private',
     subType: event.sub_type,

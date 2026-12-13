@@ -102,10 +102,10 @@ function collectElementImages(elements?: MessageElement[]): string[] {
   const urls: string[] = [];
   for (const el of elements) {
     for (const att of el.attachments ?? []) {
-      const url = (att as { url?: string; content_type?: string }).url;
-      const contentType = (att as { content_type?: string }).content_type ?? '';
+      const url = typeof att.url === 'string' ? att.url.trim() : '';
+      const contentType = typeof att.content_type === 'string' ? att.content_type.trim().toLowerCase() : '';
       if (url && (!contentType || contentType.startsWith('image'))) {
-        urls.push(url.startsWith('//') ? `https:${url}` : url);
+        urls.push(toAbsoluteHttpsUrl(url) ?? (url.startsWith('//') ? `https:${url}` : url));
       }
     }
     if (el.msg_elements?.length) {
@@ -137,19 +137,38 @@ export function toAbsoluteHttpsUrl(raw: string): string | undefined {
   }
 }
 
-/** 当前消息图片附件的 https URL（不含引用消息，不含 base64） */
-export function collectEventImageUrls(event: IncomingMessageEvent): string[] {
+function collectQuotedImageUrls(event: IncomingMessageEvent, strictHttps: boolean): string[] {
   const urls: string[] = [];
   const push = (raw?: string) => {
     if (!raw) return;
-    const abs = toAbsoluteHttpsUrl(raw);
-    if (abs) urls.push(abs);
+    const normalized = strictHttps
+      ? toAbsoluteHttpsUrl(raw)
+      : (toAbsoluteHttpsUrl(raw) ?? (raw.startsWith('//') ? `https:${raw}` : raw));
+    if (normalized) urls.push(normalized);
   };
+
+  if (event.msg_elements?.length) {
+    for (const raw of collectElementImages(event.msg_elements)) push(raw);
+  }
+  if (urls.length === 0) {
+    const refIdx = getRefIdx(event);
+    if (refIdx) {
+      const cached = storage.getCachedMessage(refIdx);
+      for (const raw of cached?.imgUrls ?? []) push(raw);
+    }
+  }
+  return urls;
+}
+
+/** 提取引用消息（msg_elements + 本地缓存）与当前消息的图片 https URL（不含 base64） */
+export function collectEventImageUrls(event: IncomingMessageEvent): string[] {
+  const urls = collectQuotedImageUrls(event, true);
   const list = Array.isArray(event.message) ? event.message : [event.message];
   for (const seg of list) {
     if (typeof seg !== 'object' || seg === null || seg.type !== 'image') continue;
-    if (typeof seg.data.url === 'string') push(seg.data.url);
-    else if (typeof seg.data.file === 'string') push(seg.data.file);
+    const abs = (typeof seg.data.url === 'string' && toAbsoluteHttpsUrl(seg.data.url))
+      || (typeof seg.data.file === 'string' ? toAbsoluteHttpsUrl(seg.data.file) : undefined);
+    if (abs) urls.push(abs);
   }
   return [...new Set(urls)];
 }
@@ -160,8 +179,12 @@ export function getOwnImageUrls(message: Sendable): string[] {
   const urls: string[] = [];
   for (const seg of list) {
     if (typeof seg === 'object' && seg !== null && seg.type === 'image') {
-      const url = seg.data.url || (typeof seg.data.file === 'string' ? seg.data.file : '');
-      if (url) urls.push(url.startsWith('//') ? `https:${url}` : url);
+      const raw = (typeof seg.data.url === 'string' && seg.data.url)
+        ? seg.data.url
+        : (typeof seg.data.file === 'string' ? seg.data.file : '');
+      if (raw) {
+        urls.push(toAbsoluteHttpsUrl(raw) ?? (raw.startsWith('//') ? `https:${raw}` : raw));
+      }
     }
   }
   return urls;
@@ -169,17 +192,7 @@ export function getOwnImageUrls(message: Sendable): string[] {
 
 /** 提取图片 URL：先看引用消息（msg_elements + 本地缓存），再拼当前消息图片 */
 export function extractImagesWithQuote(event: IncomingMessageEvent): string[] {
-  const urls: string[] = [];
-  const refIdx = getRefIdx(event);
-
-  if (event.msg_elements?.length) {
-    urls.push(...collectElementImages(event.msg_elements));
-  }
-  if (urls.length === 0 && refIdx) {
-    const cached = storage.getCachedMessage(refIdx);
-    if (cached?.imgUrls.length) urls.push(...cached.imgUrls);
-  }
-
+  const urls = collectQuotedImageUrls(event, false);
   urls.push(...getOwnImageUrls(event.message));
   return [...new Set(urls)];
 }

@@ -53,7 +53,7 @@ export interface AskWebhookPayload {
   userId: string;
   repo: string;
   msgId?: string;
-  /** 当前消息图片附件的 https URL，不含图片内容 */
+  /** 当前消息及引用消息图片附件的 https URL，不含图片内容 */
   images?: string[];
 }
 

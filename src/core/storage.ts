@@ -39,7 +39,7 @@ class AssistantStorage {
 
   private repeaterData = new Map<string, RepeaterLog>();
 
-  /** 最近群消息 msg_idx → 图片与文本缓存，用于引用搜图和 /加图兜底 */
+  /** 最近群消息 msg_idx → 图片与文本缓存，用于引用搜图、/ask 和 /加图兜底 */
   private recentMessages = new Map<string, CachedMessage>();
 
   /** 最近收到的消息记录（供管理面板实时查看消息与 group_openid） */

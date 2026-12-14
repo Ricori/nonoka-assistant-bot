@@ -1,8 +1,5 @@
 import crypto from 'crypto';
-import fs from 'fs';
 import http from 'http';
-import path from 'path';
-import { fileURLToPath } from 'url';
 import { segment } from 'qq-official-bot';
 import { botMode, runtimeState, sendGroupMessages, subscribedIntents } from '@/core/bot';
 import { config, applyPanelConfig, getRedactedConfig, type PanelEditableConfig } from '@/core/config';
@@ -11,10 +8,44 @@ import scheduler from '@/core/scheduler';
 import storage from '@/core/storage';
 import { getGallerySummary } from '@/modules/localPic/functions';
 
-const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const UI_HTML = fs.readFileSync(path.join(__dirname, 'ui.html'), 'utf8');
+const CONSOLE_PORT = Number(process.env.CONSOLE_PORT || 9615);
 const MAX_BODY_BYTES = 1024 * 1024;
 const MAX_SEND_GROUP_TEXT = 2000;
+
+/** 旧端口保留全部 API 与外部 webhook 回调，界面已收敛至统一控制台 */
+function renderMovedPage(): string {
+  return `<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Nonoka Assistant API</title>
+<style>
+  body { margin: 0; min-height: 100vh; display: grid; place-items: center; padding: 24px;
+         background: #f4f7f5; color: #1a2e2a; font: 14px/1.6 -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", sans-serif; }
+  .card { max-width: 420px; width: 100%; background: #fff; border: 1px solid #dfe8e4; border-radius: 14px; padding: 26px 24px; }
+  h1 { margin: 0 0 8px; font-size: 17px; }
+  p { margin: 0 0 18px; color: #5f726e; font-size: 13px; }
+  a { display: inline-block; padding: 8px 16px; border-radius: 8px; background: #16806d; color: #fff; text-decoration: none; font-weight: 600; }
+</style>
+</head>
+<body>
+  <div class="card">
+    <h1>管理界面已迁移至统一控制台</h1>
+    <p>本端口现仅提供 Assistant Bot 的 API 与消息回传接口，请前往统一控制台进行推送订阅、功能配置与实时日志查看。</p>
+    <a id="go" href="#">前往统一控制台</a>
+  </div>
+  <script>
+    const u = new URL(location.href);
+    u.port = '${CONSOLE_PORT}';
+    u.pathname = '/';
+    u.search = '';
+    u.hash = '#/assistant-push';
+    document.getElementById('go').href = u.toString();
+  </script>
+</body>
+</html>`;
+}
 
 function sendJson(res: http.ServerResponse, status: number, payload: unknown) {
   res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8' });
@@ -156,7 +187,7 @@ export class AssistantAdmin {
     });
 
     this.server.listen(port, host, () => {
-      logInfo('AdminPanel', `http://${host}:${port}/?token=${token}`);
+      logInfo('AdminPanel', `API ready on http://${host}:${port}`);
     });
   }
 
@@ -170,14 +201,14 @@ export class AssistantAdmin {
 
   private async handle(req: http.IncomingMessage, res: http.ServerResponse, token: string) {
     const url = new URL(req.url || '/', 'http://localhost');
-    if (!this.checkAuth(req, url, token)) {
-      sendJson(res, 401, { error: 'unauthorized' });
+    if (url.pathname === '/' && req.method === 'GET') {
+      res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
+      res.end(renderMovedPage());
       return;
     }
 
-    if (url.pathname === '/' && req.method === 'GET') {
-      res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
-      res.end(UI_HTML);
+    if (!this.checkAuth(req, url, token)) {
+      sendJson(res, 401, { error: 'unauthorized' });
       return;
     }
 

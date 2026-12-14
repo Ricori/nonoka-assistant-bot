@@ -16,11 +16,14 @@ export interface YoutubeLiveStatus {
 export async function getYoutubeLiveStatus(channelName: string): Promise<YoutubeLiveStatus | null> {
   const { baseUrl, apiKey } = config.nonokaService;
   if (!baseUrl || !apiKey) return null;
-  const url = `${baseUrl}/youtube/live-status/${encodeURIComponent(channelName)}?apikey=${apiKey}`;
+  const url = `${baseUrl}/api/youtube/${encodeURIComponent(channelName)}/live`;
 
   try {
-    const res = await axios.get(url, { timeout: 20000 });
-    if (!res.data?.success) return null;
+    const res = await axios.get(url, {
+      headers: { Authorization: `Bearer ${apiKey}` },
+      timeout: 20000,
+    });
+    if (typeof res.data?.isLive !== 'boolean') return null;
     return res.data as YoutubeLiveStatus;
   } catch (err) {
     const msg = (err as { response?: { data?: { error?: string } }; message?: string }).response?.data?.error

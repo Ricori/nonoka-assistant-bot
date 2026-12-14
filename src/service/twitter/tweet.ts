@@ -44,11 +44,18 @@ function getTimestampFromTweetId(id: string) {
 export async function getLatestTweets(usernames: string[]): Promise<LatestTweetsResult | null> {
   const { baseUrl, apiKey } = config.nonokaService;
   if (!baseUrl || !apiKey) return null;
-  const nnkURL = `${baseUrl}/tweets/latest?apikey=${apiKey}`;
+  const nnkURL = `${baseUrl}/api/tweets/latest`;
 
   try {
-    const { data } = await axios.post(nnkURL, { usernames }, { timeout: 30000 });
-    if (!data?.success) return null;
+    const { data } = await axios.post(
+      nnkURL,
+      { usernames },
+      {
+        headers: { Authorization: `Bearer ${apiKey}` },
+        timeout: 30000,
+      },
+    );
+    if (!data || typeof data !== 'object') return null;
 
     const nextReadyInS = typeof data.next_ready_in_s === 'number' ? data.next_ready_in_s : DEFAULT_NEXT_READY_S;
     if (data.status !== 'success') {

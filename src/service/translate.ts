@@ -7,9 +7,12 @@ export async function translateText(text: string, lang = 'cn'): Promise<string |
   if (!baseUrl || !apiKey) return null;
   try {
     const ret = await axios.post(
-      `${baseUrl}/llm/translate?apikey=${apiKey}`,
+      `${baseUrl}/api/llm/translate`,
       { text, lang },
-      { timeout: 50000 },
+      {
+        headers: { Authorization: `Bearer ${apiKey}` },
+        timeout: 50000,
+      },
     );
     return ret.data?.text ?? null;
   } catch (err) {

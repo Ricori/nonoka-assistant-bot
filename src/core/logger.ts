@@ -18,7 +18,13 @@ const LOG_FILE = path.join(LOG_DIR, 'assistant.log');
 let nextId = 1;
 let currentLogLevel = 'info';
 const buffer: LogEntry[] = [];
+/** 独立保留非群消息日志，避免高频群聊冲掉推送/错误/指令记录 */
+const nonGroupBuffer: LogEntry[] = [];
 const listeners = new Set<(entry: LogEntry) => void>();
+
+export function isGroupMessageLog(entry: Pick<LogEntry, 'tag' | 'text'>): boolean {
+  return entry.tag === 'Recv' && entry.text.startsWith('群消息');
+}
 
 export function setLogLevel(level: string) {
   currentLogLevel = level || 'info';
@@ -80,6 +86,10 @@ function emit(level: LogLevel, tag: string, parts: unknown[]) {
 
   buffer.push(entry);
   if (buffer.length > MAX_BUFFER) buffer.shift();
+  if (!isGroupMessageLog(entry)) {
+    nonGroupBuffer.push(entry);
+    if (nonGroupBuffer.length > MAX_BUFFER) nonGroupBuffer.shift();
+  }
   appendToFile(entry);
 
   const line = `[${entry.time}] [${level.toUpperCase()}] [${tag}] ${text}`;
@@ -114,8 +124,33 @@ export function logDebug(tag: string, ...parts: unknown[]) {
   }
 }
 
-export function getRecentLogs(limit = 300): LogEntry[] {
-  return buffer.slice(-limit);
+export interface RecentLogsOptions {
+  includeGroupMessages?: boolean;
+  beforeId?: number;
+}
+
+export interface LogPage {
+  entries: LogEntry[];
+  hasMore: boolean;
+}
+
+export function getRecentLogsPage(limit = 300, options: RecentLogsOptions = {}): LogPage {
+  const safeLimit = Math.min(MAX_BUFFER, Math.max(0, limit));
+  if (safeLimit === 0) return { entries: [], hasMore: false };
+  const source = options.includeGroupMessages === false ? nonGroupBuffer : buffer;
+  let end = source.length;
+  if (options.beforeId !== undefined && Number.isFinite(options.beforeId)) {
+    while (end > 0 && source[end - 1].id >= options.beforeId) end -= 1;
+  }
+  const start = Math.max(0, end - safeLimit);
+  return {
+    entries: source.slice(start, end),
+    hasMore: start > 0,
+  };
+}
+
+export function getRecentLogs(limit = 300, options: RecentLogsOptions = {}): LogEntry[] {
+  return getRecentLogsPage(limit, options).entries;
 }
 
 export function subscribeLogs(fn: (entry: LogEntry) => void): () => void {

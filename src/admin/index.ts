@@ -3,7 +3,9 @@ import http from 'http';
 import { segment } from 'qq-official-bot';
 import { botMode, runtimeState, sendGroupMessages, subscribedIntents } from '@/core/bot';
 import { config, applyPanelConfig, getRedactedConfig, type PanelEditableConfig } from '@/core/config';
-import { getRecentLogs, logError, logInfo, logWarn, subscribeLogs } from '@/core/logger';
+import {
+  getRecentLogs, getRecentLogsPage, isGroupMessageLog, logError, logInfo, logWarn, subscribeLogs,
+} from '@/core/logger';
 import scheduler from '@/core/scheduler';
 import storage from '@/core/storage';
 import { getGallerySummary } from '@/modules/localPic/functions';
@@ -345,20 +347,39 @@ export class AssistantAdmin {
 
     if (url.pathname === '/api/logs' && req.method === 'GET') {
       const limit = Math.min(1000, Math.max(1, Number(url.searchParams.get('limit') || 300)));
-      sendJson(res, 200, getRecentLogs(limit));
+      const includeGroupMessages = url.searchParams.get('group') !== '0';
+      const rawBefore = url.searchParams.get('beforeId');
+      const beforeId = rawBefore && /^\d+$/.test(rawBefore) ? Number(rawBefore) : undefined;
+      if (url.searchParams.get('paged') === '1' || beforeId !== undefined) {
+        sendJson(res, 200, getRecentLogsPage(limit, { includeGroupMessages, beforeId }));
+      } else {
+        sendJson(res, 200, getRecentLogs(limit, { includeGroupMessages }));
+      }
       return;
     }
 
     if (url.pathname === '/api/logs/stream' && req.method === 'GET') {
+      const rawLimit = url.searchParams.get('limit');
+      const parsedLimit = rawLimit !== null && rawLimit !== '' ? Number(rawLimit) : 300;
+      const limit = Number.isFinite(parsedLimit) ? Math.min(1000, Math.max(0, parsedLimit)) : 300;
+      const includeGroupMessages = url.searchParams.get('group') !== '0';
+      const batch = url.searchParams.get('format') === 'batch';
+
       res.writeHead(200, {
         'Content-Type': 'text/event-stream; charset=utf-8',
         'Cache-Control': 'no-cache, no-transform',
         Connection: 'keep-alive',
       });
-      for (const entry of getRecentLogs(300)) {
-        res.write(`data: ${JSON.stringify(entry)}\n\n`);
+      const initial = getRecentLogsPage(limit, { includeGroupMessages });
+      if (batch) {
+        res.write(`event: init\ndata: ${JSON.stringify(initial)}\n\n`);
+      } else {
+        for (const entry of initial.entries) {
+          res.write(`data: ${JSON.stringify(entry)}\n\n`);
+        }
       }
       const unsubLog = subscribeLogs((entry) => {
+        if (!includeGroupMessages && isGroupMessageLog(entry)) return;
         res.write(`data: ${JSON.stringify(entry)}\n\n`);
       });
       const unsubMsg = storage.subscribeIncomingMessages((record) => {

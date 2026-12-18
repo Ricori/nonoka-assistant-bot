@@ -186,7 +186,7 @@ export interface AskWebhookCallOptions {
   retryDelaySec?: number;
 }
 
-/** 把 /ask 问题转发给外部 webhook。headers 原样附带，Content-Type 固定为 JSON。 */
+/** 把 /ask 问题投递到 nonoka-service 的 /api/ask 队列。headers 原样附带，Content-Type 固定为 JSON。 */
 export async function postAskWebhook(
   webhookUrl: string,
   payload: AskWebhookPayload,

@@ -118,8 +118,9 @@ async function handleAsk(event: GroupMessageEvent, cleanText: string) {
     return;
   }
 
-  const webhookUrl = config.ask.github.webhookUrl.trim();
-  if (!webhookUrl) {
+  const baseUrl = config.nonokaService.baseUrl.trim().replace(/\/+$/, '');
+  const apiKey = config.nonokaService.apiKey.trim();
+  if (!baseUrl || !apiKey) {
     await event.reply('代码问答未启用');
     return;
   }
@@ -151,8 +152,7 @@ async function handleAsk(event: GroupMessageEvent, cleanText: string) {
   };
   const bytes = askPayloadBytes(payload);
   logInfo('Ask', `${event.user_id} 在群 ${groupId} 提问 repo=${repo} bytes=${bytes} images=${images.length}`);
-  const headers = { ...config.ask.github.headers };
-  void postAskWebhook(webhookUrl, payload, headers, {
+  void postAskWebhook(`${baseUrl}/api/ask`, payload, { Authorization: `Bearer ${apiKey}` }, {
     timeoutSec: config.ask.github.timeoutSec,
     retries: config.ask.github.retries,
     retryDelaySec: config.ask.github.retryDelaySec,

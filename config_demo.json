@@ -53,8 +53,6 @@
   },
   "ask": {
     "github": {
-      "webhookUrl": "",
-      "headers": {},
       "groups": {},
       "cooldownSec": 30,
       "timeoutSec": 60,

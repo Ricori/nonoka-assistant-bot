@@ -2,7 +2,7 @@ import { AsyncTask, SimpleIntervalJob } from 'toad-scheduler';
 import { config } from '@/core/config';
 import { notifyAdmin, runtimeState, sendGroupMessages } from '@/core/bot';
 import storage from '@/core/storage';
-import scheduler, { type ScheduledJob } from '@/core/scheduler';
+import type { ScheduledJob } from '@/core/scheduler';
 import { logDebug, logError, logInfo } from '@/core/logger';
 import { getLatestTweets } from '@/service/twitter/tweet';
 import { createMsgFromTweetId } from '@/service/twitter/message';
@@ -12,11 +12,16 @@ const MAX_TWEET_FAIL = 3;
 const tweetFailRecords = new Map<string, { tweetId: string; failCount: number }>();
 
 const RETRY_INTERVAL = 60 * 1000;
+const MAX_RETRY_INTERVAL = 15 * 60 * 1000;
+const FIRST_ALERT_FAILS = 5;
+const ALERT_EVERY_FAILS = 20;
 const TICK_SECONDS = 10;
 let nextRunAt = 0;
 
+/** 优先按服务端建议的时间；服务不可达时从 1 分钟起翻倍退避，最长 15 分钟 */
 function scheduleNext(nextReadyInS?: number) {
-  nextRunAt = Date.now() + (nextReadyInS === undefined ? RETRY_INTERVAL : nextReadyInS * 1000);
+  const backoff = Math.min(RETRY_INTERVAL * 2 ** Math.min(consecutiveFailCount, 10), MAX_RETRY_INTERVAL);
+  nextRunAt = Date.now() + (nextReadyInS === undefined ? backoff : nextReadyInS * 1000);
 }
 
 async function pushLatestTweetForUser(username: string, groupIds: string[], latestTweet: { tweetId: string; time: number }) {
@@ -59,16 +64,14 @@ async function checkLatestTweet() {
 
   if (!result || result.failed) {
     consecutiveFailCount += 1;
-    if (consecutiveFailCount === 10) {
-      scheduler.stopById('twitterPush');
-      await notifyAdmin('Twitter 推送连续失败 10 次，已自动停止任务。');
-      return;
-    }
-    if (consecutiveFailCount % 5 === 0) {
+    if (consecutiveFailCount === FIRST_ALERT_FAILS || consecutiveFailCount % ALERT_EVERY_FAILS === 0) {
       logError('TwitterTask', `连续拉取失败 ${consecutiveFailCount} 次`);
-      await notifyAdmin(`Twitter 拉取连续失败 ${consecutiveFailCount} 次。`);
+      await notifyAdmin(`Twitter 拉取连续失败 ${consecutiveFailCount} 次，会继续自动重试。`);
     }
     return;
+  }
+  if (consecutiveFailCount >= FIRST_ALERT_FAILS) {
+    logInfo('TwitterTask', `连续失败 ${consecutiveFailCount} 次后已恢复`);
   }
   consecutiveFailCount = 0;
   logDebug('TwitterTask', `拉取 ${usernames.length} 个账号完成，下次间隔 ${result.nextReadyInS ?? 60}s`);
